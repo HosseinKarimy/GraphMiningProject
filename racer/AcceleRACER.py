@@ -1,10 +1,14 @@
 from typing import Tuple, Union
-import pandas as pd
-from sklearn.model_selection import KFold, train_test_split
-from sklearn.metrics import accuracy_score
 from typing import Union
-import numpy as np
 from discretization import *
+import numpy as np
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    f1_score
+)
+import time
+
 
 
 class RACERPreprocesser:
@@ -110,6 +114,9 @@ class RACER:
 
         self._has_fit = False
 
+        self.training_time = 0.0
+        self.prediction_time = 0.0
+
     def fit(self, X: np.ndarray, y: np.ndarray) -> None:
         """Fits the RACER algorithm on top of input data X and targets y.
         The code is written in a way that it is similar to the pseudo-code provided in the RACER paper.
@@ -117,10 +124,7 @@ class RACER:
             X (np.ndarray): features vector
             y (np.ndarray): targets vector
         """
-        if self._benchmark:
-            from time import perf_counter
-
-            tic = perf_counter()
+        start = time.perf_counter()
 
         self._X, self._y = X, y
         self._cardinality, self._rule_len = self._X.shape
@@ -153,11 +157,11 @@ class RACER:
             self._extants_then[args],
             self._fitnesses[args],
         )
+        self.training_time = time.perf_counter() - start
 
         self._has_fit = True
 
-        if self._benchmark:
-            self._bench_time = perf_counter() - tic
+
 
     def predict(self, X: np.ndarray, convert_dummies=True) -> np.ndarray:
         """Given input X, predict label using RACER
@@ -170,6 +174,7 @@ class RACER:
         assert self._has_fit, "RACER has not been fit yet."
         labels = np.zeros((len(X), self._final_rules_then.shape[1]), dtype=bool)
         found = np.zeros(len(X), dtype=bool)
+        start = time.perf_counter()
         for i in range(len(self._final_rules_if)):
             covered = self._covered(X, self._final_rules_if[i])
             labels[AND(covered, NOT(found))] = self._final_rules_then[i]
@@ -191,7 +196,7 @@ class RACER:
 
         if convert_dummies:
             labels = np.argmax(labels, axis=-1)
-
+        self.prediction_time = time.perf_counter() - start
         return labels
 
     def display_rules(self):
@@ -244,6 +249,50 @@ class RACER:
             y_test = np.argmax(y_test, axis=-1)
         y_pred = self.predict(X_test)
         return accuracy_score(y_test, y_pred)
+
+    def f1Score(self,
+                X_test: np.ndarray,
+                y_test: np.ndarray,
+                average="macro") -> float:
+        """
+        محاسبه F1 Score
+
+        Parameters
+        ----------
+        average :
+            macro (پیش فرض)
+            weighted
+            micro
+        """
+
+        y_pred = self.predict(X_test, convert_dummies=True)
+
+        if y_test.ndim != 1 and y_test.shape[1] != 1:
+            y_test = np.argmax(y_test, axis=-1)
+
+        return f1_score(
+            y_test,
+            y_pred,
+            average=average,
+            zero_division=0
+        )
+
+    def balancedAccuracy(self,
+                         X_test: np.ndarray,
+                         y_test: np.ndarray) -> float:
+        """
+        محاسبه Balanced Accuracy
+        """
+
+        y_pred = self.predict(X_test, convert_dummies=True)
+
+        if y_test.ndim != 1 and y_test.shape[1] != 1:
+            y_test = np.argmax(y_test, axis=-1)
+
+        return balanced_accuracy_score(
+            y_test,
+            y_pred
+        )
 
     def _fitness_weighted_avg(
         self, rule_if: np.ndarray, rule_then: np.ndarray
@@ -439,5 +488,184 @@ class RACER:
             self._final_rules_then = np.delete(self._final_rules_then, coveredIndex, axis = 0);
             self._fitnesses = np.delete(self._fitnesses, coveredIndex, axis = 0);
             i += 1;
-                        
 
+    def getExecutionTime(self):
+
+
+        return {
+            "training_time": self.training_time,
+            "prediction_time": self.prediction_time,
+            "total_time": self.training_time + self.prediction_time
+        }
+
+
+
+class BiDirectionalRACER:
+    def __init__(self, B=0.7,
+                 pos_alpha=0.95, pos_gamma=0.6,
+                 neg_alpha=0.95, neg_gamma=0.6,
+                 **racer_kwargs):
+
+        self.B = B
+        self.racer_kwargs = racer_kwargs
+
+        self.pos_racer = RACER(alpha=pos_alpha, gamma=pos_gamma, **racer_kwargs)
+
+        self.neg_alpha = neg_alpha
+        self.neg_gamma = neg_gamma
+
+        self.neg_racers = {}
+        self.num_classes = 0
+        self._has_fit = False
+
+        self.training_time = 0.0
+        self.prediction_time = 0.0
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> None:
+        self.num_classes = y.shape[1]
+
+        start = time.perf_counter()
+
+        print("Training Positive Rules...")
+        self.pos_racer.fit(X, y)
+        self.pos_racer.reduceRules()
+
+        for c_idx in range(self.num_classes):
+            print(f"Training Negative Rules for Class {c_idx}...")
+
+            is_c = y[:, c_idx]
+            is_not_c = np.logical_not(is_c)
+
+
+            y_negative = np.column_stack((is_not_c, is_c))
+
+            neg_racer = RACER(alpha=self.neg_alpha, gamma=self.neg_gamma, **self.racer_kwargs)
+            neg_racer.fit(X, y_negative)
+            neg_racer.reduceRules()
+
+            self.neg_racers[c_idx] = neg_racer
+
+        self.training_time = time.perf_counter() - start
+
+        self._has_fit = True
+
+    def _get_fitness_for_class(self, racer_model, x: np.ndarray, target_dummy: np.ndarray) -> float:
+        mask = np.all(racer_model._final_rules_then == target_dummy, axis=1)
+        rules_if = racer_model._final_rules_if[mask]
+        fitnesses = racer_model._fitnesses[mask]
+
+        if len(rules_if) == 0:
+            return 0.0
+
+        covered = OR(NOT(x), AND(rules_if, x)).min(axis=-1)
+        if covered.any():
+            return fitnesses[covered][0]
+
+        rule_len = x.shape[0]
+        overlap = OR(NOT(x), AND(rules_if, x)).sum(axis=-1) / rule_len
+        gamma = racer_model._gamma
+        scores = np.multiply(gamma * overlap, (1 - gamma) * fitnesses)
+        return np.max(scores)
+
+    def predict(self, X: np.ndarray, convert_dummies=True) -> np.ndarray:
+        assert self._has_fit, "BiDirectionalRACER has not been fit yet."
+
+        start = time.perf_counter()
+        predictions = []
+
+        for i in range(len(X)):
+            x = X[i]
+            class_scores = []
+
+            for c_idx in range(self.num_classes):
+                target_pos = np.zeros(self.num_classes, dtype=bool)
+                target_pos[c_idx] = True
+
+                target_neg = np.array([True, False], dtype=bool)
+
+                fit_pos = self._get_fitness_for_class(self.pos_racer, x, target_pos)
+                fit_neg = self._get_fitness_for_class(self.neg_racers[c_idx], x, target_neg)
+
+                score = (self.B * fit_pos) - ((1 - self.B) * fit_neg)
+                class_scores.append(score)
+
+            predictions.append(np.argmax(class_scores))
+
+        labels = np.array(predictions)
+        if not convert_dummies:
+            dummy_labels = np.zeros((len(X), self.num_classes), dtype=bool)
+            for i, idx in enumerate(labels):
+                dummy_labels[i, idx] = True
+            self.prediction_time = time.perf_counter() - start
+            return dummy_labels
+
+        self.prediction_time = time.perf_counter() - start
+
+        return labels
+
+    def score(self, X_test: np.ndarray, y_test: np.ndarray) -> float:
+        y_pred = self.predict(X_test, convert_dummies=True)
+        if y_test.ndim != 1 and y_test.shape[1] != 1:
+            y_test = np.argmax(y_test, axis=-1)
+        return accuracy_score(y_test, y_pred)
+
+    def f1Score(self, X_test: np.ndarray, y_test: np.ndarray, average="macro") -> float:
+        """
+        محاسبه F1-Score
+
+        Parameters
+        ----------
+        average:
+            "macro"    : مناسب برای مقایسه الگوریتم‌ها
+            "weighted" : مناسب برای داده‌های نامتوازن
+            "micro"    : محاسبه کلی
+        """
+
+        y_pred = self.predict(X_test, convert_dummies=True)
+
+        if y_test.ndim != 1 and y_test.shape[1] != 1:
+            y_test = np.argmax(y_test, axis=1)
+
+        return f1_score(
+            y_test,
+            y_pred,
+            average=average,
+            zero_division=0
+        )
+
+    def balancedAccuracy(self, X_test: np.ndarray, y_test: np.ndarray) -> float:
+        """
+        محاسبه Balanced Accuracy
+        """
+
+        y_pred = self.predict(X_test, convert_dummies=True)
+
+        if y_test.ndim != 1 and y_test.shape[1] != 1:
+            y_test = np.argmax(y_test, axis=1)
+
+        return balanced_accuracy_score(
+            y_test,
+            y_pred
+        )
+
+    def getNumOfRules(self) -> int:
+
+        total_rules = self.pos_racer.getNumOfRules()
+
+        for c_idx in self.neg_racers:
+            neg_racer = self.neg_racers[c_idx]
+
+            target_neg = np.array([True, False], dtype=bool)
+
+            mask = np.all(neg_racer._final_rules_then == target_neg, axis=1)
+            count = np.sum(mask)
+            total_rules += count
+
+        return total_rules
+
+    def getExecutionTime(self):
+        return {
+            "training_time": self.training_time,
+            "prediction_time": self.prediction_time,
+            "total_time": self.training_time + self.prediction_time
+        }
