@@ -2,9 +2,11 @@ from pathlib import Path
 import pandas as pd
 
 # 1. Point to your dataset folder
-features_path =  "elliptic_txs_features.csv"
-classes_path =  "elliptic_txs_classes.csv"
-edges_path = "elliptic_txs_edgelist.csv"
+data_dir = Path("./datasets/elliptic")
+
+features_path = data_dir / "elliptic_txs_features.csv"
+classes_path = data_dir / "elliptic_txs_classes.csv"
+edges_path = data_dir / "elliptic_txs_edgelist.csv"
 
 # 2. Load features (no header) and assign column names
 features_df = pd.read_csv(features_path, header=None)
@@ -38,6 +40,6 @@ print("Labeled transactions:", len(merged_labeled_df))
 print(merged_labeled_df["label"].value_counts())
 
 # 5. Save the result to a new CSV file
-output_path = "elliptic_txs_labeled.csv"
+output_path = data_dir / "elliptic_txs_labeled.csv"
 merged_labeled_df.to_csv(output_path, index=False)
 print(f"Saved merged labeled transactions to: {output_path}")
