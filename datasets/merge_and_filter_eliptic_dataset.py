@@ -2,7 +2,7 @@ from pathlib import Path
 import pandas as pd
 
 # 1. Point to your dataset folder
-data_dir = Path("./datasets/elliptic")
+data_dir = Path("./")
 features_path = data_dir / "elliptic_txs_features.csv"
 classes_path = data_dir / "elliptic_txs_classes.csv"
 
