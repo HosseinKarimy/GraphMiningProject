@@ -15,7 +15,7 @@ total_time_list = []
 
 
 def racer(file_path,
-          n_splits=10,
+          n_splits=2,
           random_state=42,
           shuffle=True):
 
@@ -27,15 +27,28 @@ def racer(file_path,
     training_time = 0.0
     prediction_time = 0.0
     total_time = 0.0
-
     # ============================
     # خواندن دیتاست
     # ============================
     data, metadata = arff.loadarff(file_path)
-    dataTypes = metadata.types()
+    df = pd.DataFrame(data)
+    dataTypes = list(metadata.types())
 
-    dataSet = pd.DataFrame(data).values
+    # Column to remove (e.g., 'txId')
+    drop_col = "txId , time_step"
 
+    if drop_col in df.columns:
+        drop_idx = list(df.columns).index(drop_col)
+        df = df.drop(columns=[drop_col])
+        dataTypes.pop(drop_idx)
+
+    # Optional: decode byte strings if scipy loads nominal/string ARFF attributes as bytes
+    for col in df.select_dtypes(include=["object"]).columns:
+        df[col] = df[col].apply(
+           lambda v: v.decode("utf-8") if isinstance(v, bytes) else v
+        )
+
+    dataSet = df.values
     # ============================
     # پیش پردازش
     # ============================
@@ -176,6 +189,6 @@ def racer(file_path,
 # ============================
 
 dbName = "movement_libras"
-filePath = fr"D:\uni\MCRN\RACER\racerCode\dataSet\{dbName}.arff"
+filePath = fr"datasets\elliptic\elliptic_txs_labeled.arff"
 
 racer(filePath)
