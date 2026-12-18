@@ -8,6 +8,7 @@ from sklearn.metrics import (
     f1_score
 )
 import time
+from tqdm import tqdm
 
 
 
@@ -133,15 +134,33 @@ class RACER:
             self._label_to_int(cls): np.where(np.min(XNOR(self._y, cls), axis=-1))[0]
             for cls in self._classes
         }
+        print("Step 1: Creating initial rules...", flush=True)
+
         self._create_init_rules()
+        print("Step 2: Starting rule composition...", flush=True)
 
-        for cls in self._class_indices.keys():
-            indices = self._class_indices[cls]
-            i, j = np.triu_indices(len(indices), k=1)
-            i, j = indices[i], indices[j]
-            for i_idx, j_idx in zip(i, j):
-                self._process_rules(i_idx, j_idx)
+        total_pairs = sum(
+            len(indices) * (len(indices) - 1) // 2
+            for indices in self._class_indices.values()
+        )
+        print(f"Total pairs: {total_pairs:,}", flush=True)
+        with tqdm(
+                total=total_pairs,
+                desc="RACER Rule Composition",
+                unit="pair"
+        ) as pbar:
 
+            for cls in self._class_indices.keys():
+
+                indices = self._class_indices[cls]
+
+                i, j = np.triu_indices(len(indices), k=1)
+                i, j = indices[i], indices[j]
+
+                for i_idx, j_idx in zip(i, j):
+                    self._process_rules(i_idx, j_idx)
+                    pbar.update(1)
+        print("Step 3: Rule composition finished.", flush=True)
         independent_indices = ~(self._extants_covered)
         self._extants_if, self._extants_then, self._fitnesses = (
             self._extants_if[independent_indices],
@@ -359,15 +378,25 @@ class RACER:
 
     def _create_init_rules(self):
         """Creates an initial set of rules from the input feature vectors"""
+
+        from tqdm import tqdm
+
         self._extants_if = self._X.copy()
         self._extants_then = self._y.copy()
         self._extants_covered = np.zeros(len(self._X), dtype=bool)
-        self._fitnesses = np.array(
-            [
-                self._fitness_fn(rule_if, rule_then)
-                for rule_if, rule_then in zip(self._X, self._y)
-            ]
-        )
+
+        fitnesses = []
+
+        for rule_if, rule_then in tqdm(
+                zip(self._X, self._y),
+                total=len(self._X),
+                desc="Creating Initial Rules",
+                unit="rule"
+        ):
+            fitness = self._fitness_fn(rule_if, rule_then)
+            fitnesses.append(fitness)
+
+        self._fitnesses = np.array(fitnesses)
 
     def _composable(self, idx1: int, idx2: int) -> bool:
         """Returns true if two rules indicated by their indices are composable
@@ -448,20 +477,39 @@ class RACER:
         return int(np.argmax(label))
 
     def _generalize_extants(self):
-        """Generalize the extants by flipping every 0 to a 1 and checking if the fitness improves."""
-        new_extants_if = np.zeros_like(self._extants_if, dtype=bool)
-        for i in range(len(self._extants_if)):
+
+        """Generalize the extants with progress bar."""
+
+        new_extants_if = np.zeros_like(
+            self._extants_if,
+            dtype=bool
+        )
+
+        for i in tqdm(
+                range(len(self._extants_if)),
+                desc="RACER Generalization",
+                unit="rule"
+        ):
+
             for j in range(len(self._extants_if[i])):
+
                 if not self._extants_if[i][j]:
+
                     self._extants_if[i][j] = True
+
                     fitness = self._fitness_fn(
-                        self._extants_if[i], self._extants_then[i]
+                        self._extants_if[i],
+                        self._extants_then[i]
                     )
+
                     if fitness > self._fitnesses[i]:
                         self._fitnesses[i] = fitness
+
                     else:
                         self._extants_if[i][j] = False
+
             new_extants_if[i] = self._extants_if[i]
+
         self._extants_if = new_extants_if
 
 

@@ -1,181 +1,265 @@
+
 from scipy.io import arff
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import StratifiedKFold
+import os
+
 from AcceleRACER import *
 
-accuracy_list = []
-f1_list = []
-balanced_acc_list = []
-number_list = []
 
-training_time_list = []
-prediction_time_list = []
-total_time_list = []
+# ==================================================
+# 1. Save RACER Rules
+# ==================================================
+
+def save_rules(model, output_path):
+
+    assert model._has_fit, "Model has not been fitted."
+
+    rules_if = model._final_rules_if
+    rules_then = model._final_rules_then
+    fitnesses = model._fitnesses
+
+    with open(output_path, "w", encoding="utf-8") as f:
+
+        f.write("RACER FINAL RULES\n")
+        f.write("=" * 70 + "\n\n")
+
+        f.write(f"Number of Rules: {len(rules_if)}\n\n")
+
+        for i in range(len(rules_if)):
+
+            antecedent = np.array2string(
+                rules_if[i].astype(int),
+                separator=""
+            )
+
+            consequent = np.array2string(
+                rules_then[i].astype(int),
+                separator=""
+            )
+
+            class_label = np.argmax(rules_then[i])
+            fitness = fitnesses[i]
+
+            f.write(
+                f"Rule {i+1}:\n"
+                f"concat(({antecedent} --> {consequent}), "
+                f"{fitness:.8f})\n"
+                f"Class: {class_label}\n"
+                f"Fitness: {fitness:.8f}\n"
+            )
+
+            f.write("-" * 70 + "\n")
+
+    print(f"Rules successfully saved to: {output_path}")
+    print(f"Total rules saved: {len(rules_if)}")
 
 
-def racer(file_path,
-          n_splits=10,
-          random_state=42,
-          shuffle=True):
+# ==================================================
+# 2. Load ARFF
+# ==================================================
 
-    accuracy = 0.0
-    f1 = 0.0
-    balanced_acc = 0.0
-    numOfRules = 0
+def load_arff_file(file_path):
 
-    training_time = 0.0
-    prediction_time = 0.0
-    total_time = 0.0
-
-    # ============================
-    # خواندن دیتاست
-    # ============================
     data, metadata = arff.loadarff(file_path)
-    dataTypes = metadata.types()
 
-    dataSet = pd.DataFrame(data).values
+    df = pd.DataFrame(data)
 
-    # ============================
-    # پیش پردازش
-    # ============================
-    preprocessor = RACERPreprocesser()
-    X, y = preprocessor.fit_transform(dataSet, dataTypes)
+    # Convert byte values to string
+    for col in df.select_dtypes(include=["object"]).columns:
 
-    if y.ndim > 1 and y.shape[1] > 1:
-        y_labels = np.argmax(y, axis=1)
-    else:
-        y_labels = y.ravel()
+        df[col] = df[col].apply(
+            lambda x: x.decode("utf-8")
+            if isinstance(x, bytes) else x
+        )
 
-    # ============================
-    # ساخت Foldها
-    # ============================
-    skf = StratifiedKFold(
-        n_splits=n_splits,
-        shuffle=shuffle,
-        random_state=random_state
+    return df
+
+
+# ==================================================
+# 3. Prepare Train and Test
+# ==================================================
+
+def prepare_data(train_df, test_df):
+
+    # First column = ID
+    id_column = train_df.columns[0]
+
+    # Last column = Class
+    target_column = train_df.columns[-1]
+
+    print("ID column:", id_column)
+    print("Class column:", target_column)
+
+    # Check feature columns are identical
+    if list(train_df.columns) != list(test_df.columns):
+        raise ValueError("Train and Test columns do not match!")
+
+    # Remove ID and Class from input features
+    X_train_df = train_df.iloc[:, 1:-1].copy()
+    X_test_df = test_df.iloc[:, 1:-1].copy()
+
+    # Class labels
+    y_train_series = train_df[target_column]
+    y_test_series = test_df[target_column]
+
+    # ----------------------------------------------
+    # One-Hot Encoding for input features
+    # ----------------------------------------------
+
+    combined_X = pd.concat(
+        [X_train_df, X_test_df],
+        axis=0,
+        ignore_index=True
     )
 
-    # ============================
-    # Cross Validation
-    # ============================
-    for fold_idx, (train_idx, test_idx) in enumerate(
-            skf.split(X, y_labels), start=1):
+    combined_X = pd.get_dummies(
+        combined_X,
+        dtype=int
+    )
 
-        print(f"Fold {fold_idx}/{n_splits}")
+    X_train = combined_X.iloc[:len(X_train_df)].to_numpy()
+    X_test = combined_X.iloc[len(X_train_df):].to_numpy()
 
-        X_train, X_test = X[train_idx], X[test_idx]
-        y_train, y_test = y[train_idx], y[test_idx]
+    # ----------------------------------------------
+    # One-Hot Encoding for class labels
+    # ----------------------------------------------
 
-        # ============================
-        # ساخت مدل
-        # ============================
-        racer = RACER(
-            alpha=0.95,
-            gamma=0.6,
-            suppress_warnings=True
-        )
+    y_train_df = pd.get_dummies(
+        y_train_series,
+        dtype=int
+    )
 
-        # آموزش
-        racer.fit(X_train, y_train)
-        racer.reduceRules()
+    y_test_df = pd.get_dummies(
+        y_test_series,
+        dtype=int
+    )
 
-        # ============================
-        # ارزیابی
-        # ============================
-        acc = racer.score(X_test, y_test)
+    # Make sure Train and Test have the same class columns
+    y_test_df = y_test_df.reindex(
+        columns=y_train_df.columns,
+        fill_value=0
+    )
 
-        f1_score = racer.f1Score(
-            X_test,
-            y_test,
-            average="macro"
-        )
+    y_train = y_train_df.to_numpy()
+    y_test = y_test_df.to_numpy()
 
-        bal_acc = racer.balancedAccuracy(
-            X_test,
-            y_test
-        )
-
-        rules = racer.getNumOfRules()
-
-        times = racer.getExecutionTime()
-
-        # ============================
-        # ذخیره نتایج
-        # ============================
-        accuracy_list.append(round(acc, 4))
-        f1_list.append(round(f1_score, 4))
-        balanced_acc_list.append(round(bal_acc, 4))
-        number_list.append(rules)
-
-        training_time_list.append(round(times["training_time"], 4))
-        prediction_time_list.append(round(times["prediction_time"], 4))
-        total_time_list.append(round(times["total_time"], 4))
-
-        accuracy += acc
-        f1 += f1_score
-        balanced_acc += bal_acc
-        numOfRules += rules
-
-        training_time += times["training_time"]
-        prediction_time += times["prediction_time"]
-        total_time += times["total_time"]
-
-        print(f"Accuracy          : {acc:.4f}")
-        print(f"F1 Score          : {f1_score:.4f}")
-        print(f"Balanced Accuracy : {bal_acc:.4f}")
-        print(f"Number of Rules   : {rules}")
-
-        print(f"Training Time     : {times['training_time']:.4f} sec")
-        print(f"Prediction Time   : {times['prediction_time']:.4f} sec")
-        print(f"Total Time        : {times['total_time']:.4f} sec")
-
-        print("-" * 40)
-
-    # ============================
-    # نتایج نهایی
-    # ============================
-
-    print("\nAccuracy per Fold")
-    print(accuracy_list)
-
-    print("\nF1 per Fold")
-    print(f1_list)
-
-    print("\nBalanced Accuracy per Fold")
-    print(balanced_acc_list)
-
-    print("\nRules per Fold")
-    print(number_list)
-
-    print("\nTraining Time per Fold")
-    print(training_time_list)
-
-    print("\nPrediction Time per Fold")
-    print(prediction_time_list)
-
-    print("\nTotal Time per Fold")
-    print(total_time_list)
-
-    print("\n##############################")
-    print("Final Result")
-    print("##############################")
-
-    print(f"Average Accuracy          : {(accuracy / n_splits) * 100:.2f}%")
-    print(f"Average F1 Score          : {f1 / n_splits:.4f}")
-    print(f"Average Balanced Accuracy : {balanced_acc / n_splits:.4f}")
-    print(f"Average Rules             : {numOfRules / n_splits:.2f}")
-
-    print(f"Average Training Time     : {training_time / n_splits:.4f} sec")
-    print(f"Average Prediction Time   : {prediction_time / n_splits:.4f} sec")
-    print(f"Average Total Time        : {total_time / n_splits:.4f} sec")
+    return X_train, X_test, y_train, y_test
 
 
-# ============================
-# Dataset
-# ============================
+# ==================================================
+# 4. Run RACER
+# ==================================================
 
-dbName = "movement_libras"
-filePath = fr"D:\uni\MCRN\RACER\racerCode\dataSet\{dbName}.arff"
+def run_racer(train_path, test_path):
 
-racer(filePath)
+    db_name = os.path.basename(train_path).replace(
+        "_train.arff", ""
+    )
+
+    output_dir = os.path.dirname(train_path)
+
+    # ----------------------------------------------
+    # Load Train and Test ARFF files
+    # ----------------------------------------------
+
+    print("Loading Train dataset...")
+    train_df = load_arff_file(train_path)
+
+    print("Loading Test dataset...")
+    test_df = load_arff_file(test_path)
+
+    print("Train samples:", len(train_df))
+    print("Test samples :", len(test_df))
+
+    # ----------------------------------------------
+    # Prepare model input
+    # ----------------------------------------------
+
+    X_train, X_test, y_train, y_test = prepare_data(
+        train_df,
+        test_df
+    )
+
+    print("\n========== DATA INFORMATION ==========")
+
+    print("X_train shape:", X_train.shape)
+    print("X_test shape :", X_test.shape)
+    print("y_train shape:", y_train.shape)
+    print("y_test shape :", y_test.shape)
+
+    # ----------------------------------------------
+    # Train RACER
+    # ----------------------------------------------
+
+    model = RACER(
+        alpha=0.98,
+        gamma=0.6,
+        suppress_warnings=True
+    )
+
+    model.fit(X_train, y_train)
+
+    model.reduceRules()
+
+    # ----------------------------------------------
+    # Save rules
+    # ----------------------------------------------
+
+    rules_path = os.path.join(
+        output_dir,
+        f"{db_name}_rules.txt"
+    )
+
+    save_rules(model, rules_path)
+
+    # ----------------------------------------------
+    # Evaluation
+    # ----------------------------------------------
+
+    acc = model.score(X_test, y_test)
+
+    f1 = model.f1Score(
+        X_test,
+        y_test,
+        average="macro"
+    )
+
+    bal_acc = model.balancedAccuracy(
+        X_test,
+        y_test
+    )
+
+    times = model.getExecutionTime()
+
+    print("\n========== FINAL RESULTS ==========")
+
+    print(f"Accuracy          : {acc:.4f}")
+    print(f"F1 Score          : {f1:.4f}")
+    print(f"Balanced Accuracy : {bal_acc:.4f}")
+    print(f"Number of Rules   : {model.getNumOfRules()}")
+
+    print(f"Training Time     : {times['training_time']:.4f}")
+    print(f"Prediction Time   : {times['prediction_time']:.4f}")
+    print(f"Total Time        : {times['total_time']:.4f}")
+
+
+# ==================================================
+# 5. Execute
+# ==================================================
+
+dbName = "elliptic_txs_labeled"
+
+basePath = r"..\datasets"
+
+trainPath = os.path.join(
+    basePath,
+    f"{dbName}_train2.arff"
+)
+
+testPath = os.path.join(
+    basePath,
+    f"{dbName}_test.arff"
+)
+
+run_racer(trainPath, testPath)
