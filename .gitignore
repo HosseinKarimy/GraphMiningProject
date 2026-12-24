@@ -1,5 +1,2 @@
 # Elliptic Dataset
-datasets/elliptic_txs_classes.csv
-datasets/elliptic_txs_edgelist.csv
-datasets/elliptic_txs_features.csv
-datasets/elliptic_txs_labeled.arff
+datasets/elliptic

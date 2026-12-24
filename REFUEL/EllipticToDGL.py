@@ -118,13 +118,14 @@ def build_elliptic_dgl_graph(
 
 
 if __name__ == "__main__":
-    data_dir = "./Data"
+    splited_data_dir = "./datasets/elliptic-splited"
+    orginal_data_dirr = "./datasets/elliptic"
 
     g, tx_to_nid, nid_to_tx, feature_cols = build_elliptic_dgl_graph(
-        train1_path=os.path.join(data_dir, "elliptic_txs_labeled_train1.arff"),
-        train2_path=os.path.join(data_dir, "elliptic_txs_labeled_train2.arff"),
-        test_path=os.path.join(data_dir, "elliptic_txs_labeled_test.arff"),
-        edges_csv_path=os.path.join(data_dir, "elliptic_txs_edgelist.csv"),
+        train1_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_train1.arff"),
+        train2_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_train2.arff"),
+        test_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_test.arff"),
+        edges_csv_path=os.path.join(orginal_data_dirr, "elliptic_txs_edgelist.csv"),
         add_self_loop=True,
     )
 

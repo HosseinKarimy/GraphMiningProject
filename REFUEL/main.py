@@ -100,7 +100,6 @@ def train(g, train_mask, test_mask, rulevector, num_heads, att_nodes, outdim, ep
 
 
 def run_refuel_elliptic(
-    data_dir="./Data",
     num_heads=4,
     att_nodes=16,
     outdim=64,
@@ -110,11 +109,14 @@ def run_refuel_elliptic(
     lr=1e-2,
     results_file="results.txt",
 ):
+    splited_data_dir = "./datasets/elliptic-splited"
+    orginal_data_dirr = "./datasets/elliptic"
+
     g, tx_to_nid, nid_to_tx, feature_cols = build_elliptic_dgl_graph(
-        train1_path=os.path.join(data_dir, "elliptic_txs_labeled_train1.arff"),
-        train2_path=os.path.join(data_dir, "elliptic_txs_labeled_train2.arff"),
-        test_path=os.path.join(data_dir, "elliptic_txs_labeled_test.arff"),
-        edges_csv_path=os.path.join(data_dir, "elliptic_txs_edgelist.csv"),
+        train1_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_train1.arff"),
+        train2_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_train2.arff"),
+        test_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_test.arff"),
+        edges_csv_path=os.path.join(orginal_data_dirr, "elliptic_txs_edgelist.csv"),
         add_self_loop=True,
     )
 
@@ -182,13 +184,12 @@ if __name__ == "__main__":
         )
 
     run_refuel_elliptic(
-        data_dir=data_dir,
         num_heads=num_heads,
         att_nodes=att_nodes,
         outdim=outdim,
         treedepth=tree_depth,
         num_trees=num_trees,
-        epochs=300,
+        epochs=15,
         lr=1e-2,
         results_file=results_file,
     )

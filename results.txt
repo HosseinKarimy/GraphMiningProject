@@ -64,3 +64,6 @@ F1-Score (macro avg): 0.9428376845013982
 Precision (weighted avg): 0.9801453755721891
 Recall (weighted avg): 0.9805297065139584
 F1-Score (weighted avg): 0.9801907972892334
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
