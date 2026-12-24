@@ -1,6 +1,5 @@
 import os
 import time
-import numpy as np
 import torch
 import torch.nn.functional as F
 from sklearn.ensemble import RandomForestClassifier
@@ -34,7 +33,6 @@ def train(g, train_mask, test_mask, rulevector, num_heads, att_nodes, outdim, ep
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
 
     t0 = time.time()
-    logp = None
 
     for epoch in range(epochs):
         model.train()
@@ -100,6 +98,10 @@ def train(g, train_mask, test_mask, rulevector, num_heads, att_nodes, outdim, ep
 
 
 def run_refuel_elliptic(
+    mode="splited",
+    include_unlabeled_neighbors=False,
+    neighbor_direction="both",
+    unlabeled_label_value=2,
     num_heads=4,
     att_nodes=16,
     outdim=64,
@@ -110,13 +112,19 @@ def run_refuel_elliptic(
     results_file="results.txt",
 ):
     splited_data_dir = "./datasets/elliptic-splited"
-    orginal_data_dirr = "./datasets/elliptic"
+    original_data_dir = "./datasets/elliptic"
 
     g, tx_to_nid, nid_to_tx, feature_cols = build_elliptic_dgl_graph(
+        edges_csv_path=os.path.join(original_data_dir, "elliptic_txs_edgelist.csv"),
+        mode=mode,
         train1_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_train1.arff"),
         train2_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_train2.arff"),
         test_path=os.path.join(splited_data_dir, "elliptic_txs_labeled_test.arff"),
-        edges_csv_path=os.path.join(orginal_data_dirr, "elliptic_txs_edgelist.csv"),
+        raw_features_csv_path=os.path.join(original_data_dir, "elliptic_txs_features.csv"),
+        raw_classes_csv_path=os.path.join(original_data_dir, "elliptic_txs_classes.csv"),
+        include_unlabeled_neighbors=include_unlabeled_neighbors,
+        neighbor_direction=neighbor_direction,
+        unlabeled_label_value=unlabeled_label_value,
         add_self_loop=True,
     )
 
@@ -125,6 +133,7 @@ def run_refuel_elliptic(
     train_mask = g.ndata["train_mask"]
     test_mask = g.ndata["test_mask"]
 
+    print(f"Mode: {mode} | Include unlabeled neighbors: {include_unlabeled_neighbors}")
     print(f"Total nodes: {g.num_nodes()} | Total edges: {g.num_edges()}")
     print(f"Train nodes: {int(train_mask.sum())} | Test nodes: {int(test_mask.sum())}")
     print(f"Num features: {features.shape[1]}")
@@ -169,27 +178,38 @@ def run_refuel_elliptic(
 
 if __name__ == "__main__":
     results_file = "results.txt"
-    data_dir = "./Data"
+
+    mode = "splited"  # "splited" or "raw"
+    include_unlabeled_neighbors = False  # True or False
+    neighbor_direction = "both"  # "in", "out", or "both"
+    unlabeled_label_value = 2
 
     num_trees = 100
     num_heads = 4
     att_nodes = 16
     outdim = 64
     tree_depth = 5
+    epochs = 15
 
     with open(results_file, "a", encoding="utf-8") as f:
         f.write(
-            f"Single Split | Num Heads: {num_heads}, GAT Attention Nodes: {att_nodes}, "
-            f"Embedding Dim: {outdim}, Tree Depth: {tree_depth}, #Tree: {num_trees}\n"
+            f"Mode: {mode} | Unlabeled Neighbors: {include_unlabeled_neighbors} "
+            f"({neighbor_direction}) | Num Heads: {num_heads}, "
+            f"GAT Attention Nodes: {att_nodes}, Embedding Dim: {outdim}, "
+            f"Tree Depth: {tree_depth}, #Tree: {num_trees}\n"
         )
 
     run_refuel_elliptic(
+        mode=mode,
+        include_unlabeled_neighbors=include_unlabeled_neighbors,
+        neighbor_direction=neighbor_direction,
+        unlabeled_label_value=unlabeled_label_value,
         num_heads=num_heads,
         att_nodes=att_nodes,
         outdim=outdim,
         treedepth=tree_depth,
         num_trees=num_trees,
-        epochs=15,
+        epochs=epochs,
         lr=1e-2,
         results_file=results_file,
     )
