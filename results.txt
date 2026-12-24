@@ -1,0 +1,66 @@
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Precision (0): 0.9613970588235294
+Recall (0): 0.7668621700879765
+F1-Score (0): 0.8531810766721044
+Support (0): 1364.0
+Precision (1): 0.975314392175128
+Recall (1): 0.9966682532127559
+F1-Score (1): 0.9858757062146892
+Support (1): 12606.0
+Accuracy: 0.9742304939155333
+Precision (macro avg): 0.9683557254993287
+Recall (macro avg): 0.8817652116503663
+F1-Score (macro avg): 0.9195283914433968
+Precision (weighted avg): 0.9739555344305626
+Recall (weighted avg): 0.9742304939155333
+F1-Score (weighted avg): 0.97291969514124
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Precision (0): 0.9275484414490311
+Recall (0): 0.8071847507331378
+F1-Score (0): 0.8631909055272442
+Support (0): 1364.0
+Precision (1): 0.9794257998904795
+Recall (1): 0.9931778518165952
+F1-Score (1): 0.9862538894796959
+Support (1): 12606.0
+Accuracy: 0.9750178954903365
+Precision (macro avg): 0.9534871206697553
+Recall (macro avg): 0.9001813012748665
+F1-Score (macro avg): 0.9247223975034701
+Precision (weighted avg): 0.974360608987535
+Recall (weighted avg): 0.9750178954903365
+F1-Score (weighted avg): 0.9742382910465431
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Precision (0): 0.9469767441860465
+Recall (0): 0.7463343108504399
+F1-Score (0): 0.8347683476834769
+Support (0): 1364.0
+Precision (1): 0.9731678945327646
+Recall (1): 0.995478343645883
+F1-Score (1): 0.9841966981686993
+Support (1): 12606.0
+Accuracy: 0.9711524695776664
+Precision (macro avg): 0.9600723193594056
+Recall (macro avg): 0.8709063272481614
+F1-Score (macro avg): 0.9094825229260881
+Precision (weighted avg): 0.9706106483571795
+Recall (weighted avg): 0.9711524695776664
+F1-Score (weighted avg): 0.9696068434756538
+Single Split | Num Heads: 4, GAT Attention Nodes: 16, Embedding Dim: 64, Tree Depth: 5, #Tree: 100
+Precision (0): 0.9326465927099842
+Recall (0): 0.8629032258064516
+F1-Score (0): 0.8964204112718964
+Support (0): 1364.0
+Precision (1): 0.9852848599307523
+Recall (1): 0.9932571791210535
+F1-Score (1): 0.9892549577308999
+Support (1): 12606.0
+Accuracy: 0.9805297065139584
+Precision (macro avg): 0.9589657263203683
+Recall (macro avg): 0.9280802024637526
+F1-Score (macro avg): 0.9428376845013982
+Precision (weighted avg): 0.9801453755721891
+Recall (weighted avg): 0.9805297065139584
+F1-Score (weighted avg): 0.9801907972892334
